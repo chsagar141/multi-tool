@@ -1,0 +1,119 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Multi Tool</title>
+    <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
+</head>
+<body>
+    <header>
+        <div class="header-content">
+            <img src="{{ url_for('static', filename='logo.svg') }}" alt="Multi Tool Logo" class="logo">
+            <div class="header-text">
+                <h1>Multi Tool</h1>
+        <p>AI-powered image &amp; dataset utilities</p>
+            </div>
+        </div>
+        <button id="themeToggle" class="theme-toggle" title="Toggle theme">
+            <span class="theme-icon">🌓</span>
+        </button>
+    </header>
+
+    <main>
+        <!-- Tab Navigation -->
+        <nav class="tab-nav">
+            <button class="tab-btn active" data-tab="dataset-captioning">Dataset Captioning</button>
+            <button class="tab-btn" data-tab="coming-soon">Coming Soon</button>
+        </nav>
+
+        <!-- Tab Panel: Dataset Captioning -->
+        <section id="dataset-captioning" class="tab-panel section active">
+            <h2>Dataset Captioning</h2>
+            <p class="section-desc">Drop images below and let LM Studio generate captions for your dataset.</p>
+
+            <div class="upload-area" id="dropZone">
+                <div class="upload-icon">📁</div>
+                <p>Drag &amp; drop images here</p>
+                <p class="upload-hint">or click to browse</p>
+                <input type="file" id="fileInput" accept="image/*" multiple hidden>
+            </div>
+
+            <div class="resolution-selector">
+                <label for="maxRes">LM Studio Image:</label>
+                <select id="maxRes">
+                    <option value="original">Original</option>
+                    <option value="1024" selected>1024px</option>
+                    <option value="768">768px</option>
+                    <option value="512">512px</option>
+                </select>
+                <label for="saveRes">Saved Image:</label>
+                <select id="saveRes">
+                    <option value="original">Original</option>
+                    <option value="1024" selected>1024px</option>
+                    <option value="768">768px</option>
+                    <option value="512">512px</option>
+                </select>
+            </div>
+
+            <div class="caption-settings">
+                <div class="settings-row">
+                    <div class="settings-field">
+                        <label for="triggerWord">Trigger word (optional):</label>
+                        <input type="text" id="triggerWord" placeholder="e.g. mydog">
+                    </div>
+                    <div class="settings-field settings-narrow">
+                        <label for="maxTokens">Max tokens:</label>
+                        <input type="number" id="maxTokens" value="300" min="50" max="2048" step="10">
+                    </div>
+                </div>
+                <div class="settings-field settings-full">
+                    <div class="prompt-header">
+                        <label for="systemPrompt">System prompt:</label>
+                        <select id="promptPreset" aria-label="Prompt preset" title="Choose a preset to load it into the system prompt">
+                            <option value="custom" selected>Custom</option>
+                            <option value="minimal">Minimal (5-10 words)</option>
+                            <option value="concise">Concise sentence</option>
+                            <option value="detailed">Detailed (2-3 sentences)</option>
+                            <option value="dataset">Dataset / LoRA tags</option>
+                        </select>
+                    </div>
+                    <textarea id="systemPrompt" rows="2">You are an expert image captioning assistant. Describe the image in one concise, descriptive sentence, like "photo of a young woman standing in a garden".</textarea>
+                </div>
+            </div>
+
+            <div class="gallery-grid" id="galleryGrid"></div>
+
+            <div class="progress-container" id="progressContainer" style="display:none;">
+                <div class="progress-info">
+                    <span id="progressCount">0 / 0</span>
+                    <span id="progressStatus">Starting...</span>
+                </div>
+                <div class="progress-track">
+                    <div class="progress-fill" id="progressFill"></div>
+                </div>
+            </div>
+
+            <div class="actions" id="actions" style="display:none;">
+                <button id="captionBtn" class="btn btn-primary">Caption Images</button>
+                <button id="clearBtn" class="btn btn-secondary">Clear All</button>
+            </div>
+        </section>
+
+        <!-- Tab Panel: Coming Soon -->
+        <section id="coming-soon" class="tab-panel section section-coming">
+            <h2>Coming Soon</h2>
+            <div class="coming-card">
+                <div class="coming-icon">🚧</div>
+                <p>More tools are on the way. Stay tuned!</p>
+            </div>
+        </section>
+    </main>
+
+    <footer>
+        <p>Powered by Flask + LM Studio</p>
+    </footer>
+
+    <script src="{{ url_for('static', filename='script.js') }}"></script>
+</body>
+</html>
