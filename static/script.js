@@ -161,6 +161,39 @@ document.addEventListener("DOMContentLoaded", () => {
         if (pc) pc.style.display = "none";
     });
 
+    // --- Export dataset as ZIP ---
+    const exportBtn = document.getElementById("exportBtn");
+    const exportStatus = document.getElementById("exportStatus");
+
+    exportBtn?.addEventListener("click", async () => {
+        exportBtn.disabled = true;
+        exportStatus.textContent = "Preparing ZIP...";
+
+        try {
+            const response = await fetch("/api/dataset/export");
+            if (!response.ok) {
+                const data = await response.json().catch(() => ({}));
+                throw new Error(data.error || `HTTP ${response.status}`);
+            }
+
+            const blob = await response.blob();
+            const url = URL.createObjectURL(blob);
+            const a = document.createElement("a");
+            a.href = url;
+            a.download = "captioned_dataset.zip";
+            document.body.appendChild(a);
+            a.click();
+            a.remove();
+            URL.revokeObjectURL(url);
+            exportStatus.textContent = "Downloaded captioned_dataset.zip";
+        } catch (err) {
+            console.error("[Export] Error:", err);
+            exportStatus.textContent = `Export failed: ${err.message}`;
+        } finally {
+            exportBtn.disabled = false;
+        }
+    });
+
     // --- System Prompt Presets ---
     const systemPrompt = document.getElementById("systemPrompt");
     const promptPreset = document.getElementById("promptPreset");
@@ -280,4 +313,215 @@ document.addEventListener("DOMContentLoaded", () => {
             captionText.textContent = "No caption returned";
         }
     }
+    
+    // --- File Conversion ---
+    const convertDropZone = document.getElementById("convertDropZone");
+    const convertFileInput = document.getElementById("convertFileInput");
+    const conversionSettings = document.getElementById("conversionSettings");
+    const targetFormatSelect = document.getElementById("targetFormat");
+    const convertQuality = document.getElementById("convertQuality");
+    const qualityValue = document.getElementById("qualityValue");
+    const gpuToggleContainer = document.getElementById("gpuToggleContainer");
+    const modeGpu = document.getElementById("modeGpu");
+    const modeCpu = document.getElementById("modeCpu");
+    const gpuStatus = document.getElementById("gpuStatus");
+    const convertActions = document.getElementById("convertActions");
+    const convertBtn = document.getElementById("convertBtn");
+    const conversionResult = document.getElementById("conversionResult");
+    const resultFilename = document.getElementById("resultFilename");
+    const resultDetails = document.getElementById("resultDetails");
+    const downloadLink = document.getElementById("downloadLink");
+    const convertAnotherBtn = document.getElementById("convertAnotherBtn");
+    const conversionError = document.getElementById("conversionError");
+    const errorMessage = document.getElementById("errorMessage");
+    const retryBtn = document.getElementById("retryBtn");
+    
+    let convertFile = null;
+    let gpuAvailable = false;
+    let gpuEncoders = {};
+    
+    const IMAGE_FORMATS = ["jpg", "jpeg", "png", "webp", "bmp", "tiff"];
+    const VIDEO_FORMATS = ["mp4", "mkv", "webm", "avi", "mov"];
+    
+    // Fetch supported formats and GPU availability on load
+    async function initConversion() {
+        try {
+            const response = await fetch("/api/convert/formats");
+            const data = await response.json();
+            if (response.ok) {
+                gpuAvailable = data.gpu_encoders && Object.values(data.gpu_encoders).some(v => v);
+                gpuEncoders = data.gpu_encoders || {};
+                updateGPUStatus();
+            }
+        } catch (err) {
+            console.error("[Convert] Failed to fetch formats:", err);
+        }
+    }
+    
+    function updateGPUStatus() {
+        if (gpuAvailable) {
+            gpuStatus.textContent = "✓ GPU encoders available";
+            gpuStatus.className = "gpu-status available";
+            modeGpu.disabled = false;
+        } else {
+            gpuStatus.textContent = "✗ GPU encoding not available (CPU only)";
+            gpuStatus.className = "gpu-status unavailable";
+            modeGpu.disabled = true;
+            modeCpu.checked = true;
+        }
+    }
+    
+    function detectFileType(file) {
+        const ext = file.name.split(".").pop().toLowerCase();
+        if (VIDEO_FORMATS.includes(ext)) return "video";
+        if (IMAGE_FORMATS.includes(ext) || ext === "gif") return "image";
+        if (file.type.startsWith("video/")) return "video";
+        if (file.type.startsWith("image/")) return "image";
+        return "unknown";
+    }
+    
+    function populateFormatOptions(fileType) {
+        targetFormatSelect.innerHTML = "";
+        const formats = fileType === "video" ? VIDEO_FORMATS : IMAGE_FORMATS;
+        formats.forEach(fmt => {
+            const opt = document.createElement("option");
+            opt.value = fmt;
+            opt.textContent = fmt.toUpperCase();
+            targetFormatSelect.appendChild(opt);
+        });
+        if (fileType === "video") {
+            targetFormatSelect.value = "mp4";
+        } else {
+            targetFormatSelect.value = "png";
+        }
+    }
+    
+    function showConversionUI(fileType) {
+        conversionSettings.style.display = "block";
+        convertActions.style.display = "flex";
+        gpuToggleContainer.style.display = fileType === "video" ? "flex" : "none";
+        populateFormatOptions(fileType);
+    }
+    
+    function hideConversionUI() {
+        conversionSettings.style.display = "none";
+        convertActions.style.display = "none";
+        conversionResult.style.display = "none";
+        conversionError.style.display = "none";
+        convertDropZone.style.display = "block";
+    }
+    
+    function resetConversionUI() {
+        convertFile = null;
+        convertFileInput.value = "";
+        hideConversionUI();
+        convertBtn.disabled = false;
+        convertBtn.textContent = "Convert";
+        convertBtn.innerHTML = "Convert";
+    }
+    
+    // Quality slider display
+    convertQuality.addEventListener("input", () => {
+        qualityValue.textContent = convertQuality.value;
+    });
+    
+    initConversion();
+    
+    // Drag & drop for conversion
+    convertDropZone.addEventListener("click", () => convertFileInput.click());
+    
+    convertDropZone.addEventListener("dragover", (e) => {
+        e.preventDefault();
+        convertDropZone.classList.add("dragover");
+    });
+    
+    convertDropZone.addEventListener("dragleave", () => {
+        convertDropZone.classList.remove("dragover");
+    });
+    
+    convertDropZone.addEventListener("drop", (e) => {
+        e.preventDefault();
+        convertDropZone.classList.remove("dragover");
+        handleConvertFile(e.dataTransfer.files[0]);
+    });
+    
+    convertFileInput.addEventListener("change", () => {
+        handleConvertFile(convertFileInput.files[0]);
+    });
+    
+    function handleConvertFile(file) {
+        if (!file) return;
+        
+        const fileType = detectFileType(file);
+        if (fileType === "unknown") {
+            showError("Unsupported file type. Please select an image or video.");
+            return;
+        }
+        
+        convertFile = file;
+        convertDropZone.style.display = "none";
+        showConversionUI(fileType);
+    }
+    
+    // Convert button
+    convertBtn.addEventListener("click", async () => {
+        if (!convertFile) return;
+        
+        const targetFormat = targetFormatSelect.value;
+        const quality = parseInt(convertQuality.value, 10);
+        const useGpu = modeGpu.checked;
+        
+        convertBtn.disabled = true;
+        convertBtn.innerHTML = '<span class="spinner"></span>Converting...';
+        conversionError.style.display = "none";
+        
+        try {
+            const formData = new FormData();
+            formData.append("file", convertFile);
+            formData.append("target_format", targetFormat);
+            formData.append("quality", quality.toString());
+            formData.append("use_gpu", useGpu.toString());
+            
+            console.log(`[Convert] Sending ${convertFile.name} -> ${targetFormat} (quality: ${quality}, GPU: ${useGpu})`);
+            
+            const response = await fetch("/api/convert", {
+                method: "POST",
+                body: formData
+            });
+            
+            const data = await response.json();
+            console.log("[Convert] Response:", data);
+            
+            if (!response.ok) {
+                throw new Error(data.error || `HTTP ${response.status}`);
+            }
+            
+            showResult(data.filename, data.download_url, targetFormat, useGpu);
+        } catch (err) {
+            console.error("[Convert] Error:", err);
+            showError(err.message);
+        } finally {
+            convertBtn.disabled = false;
+            convertBtn.textContent = "Convert";
+            convertBtn.innerHTML = "Convert";
+        }
+    });
+    
+    function showResult(filename, downloadUrl, targetFormat, usedGpu) {
+        conversionResult.style.display = "flex";
+        resultFilename.textContent = filename;
+        resultDetails.textContent = `Converted to ${targetFormat.toUpperCase()} ${usedGpu ? "(GPU)" : "(CPU)"}`;
+        downloadLink.href = downloadUrl;
+        downloadLink.download = filename;
+    }
+    
+    function showError(message) {
+        conversionError.style.display = "block";
+        errorMessage.textContent = message;
+        conversionResult.style.display = "none";
+    }
+    
+    // Convert another
+    convertAnotherBtn.addEventListener("click", resetConversionUI);
+    retryBtn.addEventListener("click", resetConversionUI);
 });

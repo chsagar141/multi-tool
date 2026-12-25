@@ -24,7 +24,7 @@
         <!-- Tab Navigation -->
         <nav class="tab-nav">
             <button class="tab-btn active" data-tab="dataset-captioning">Dataset Captioning</button>
-            <button class="tab-btn" data-tab="coming-soon">Coming Soon</button>
+            <button class="tab-btn" data-tab="file-conversion">File Conversion</button>
         </nav>
 
         <!-- Tab Panel: Dataset Captioning -->
@@ -98,14 +98,70 @@
                 <button id="captionBtn" class="btn btn-primary">Caption Images</button>
                 <button id="clearBtn" class="btn btn-secondary">Clear All</button>
             </div>
+
+            <div class="export-row">
+                <button id="exportBtn" class="btn btn-secondary">Export Dataset (ZIP)</button>
+                <span id="exportStatus" class="export-status"></span>
+            </div>
         </section>
 
-        <!-- Tab Panel: Coming Soon -->
-        <section id="coming-soon" class="tab-panel section section-coming">
-            <h2>Coming Soon</h2>
-            <div class="coming-card">
-                <div class="coming-icon">🚧</div>
-                <p>More tools are on the way. Stay tuned!</p>
+        <!-- Tab Panel: File Conversion -->
+        <section id="file-conversion" class="tab-panel section">
+            <h2>File Conversion</h2>
+            <p class="section-desc">Convert images and videos between formats. Uses NVIDIA GPU acceleration (NVENC) when available.</p>
+
+            <div class="upload-area" id="convertDropZone">
+                <div class="upload-icon">🔄</div>
+                <p>Drag &amp; drop an image or video here</p>
+                <p class="upload-hint">or click to browse</p>
+                <input type="file" id="convertFileInput" accept="image/*,video/*" hidden>
+            </div>
+
+            <div class="conversion-settings" id="conversionSettings" style="display:none;">
+                <div class="settings-row">
+                    <div class="settings-field">
+                        <label for="targetFormat">Output Format:</label>
+                        <select id="targetFormat"></select>
+                    </div>
+                    <div class="settings-field settings-narrow">
+                        <label for="convertQuality">Quality:</label>
+                        <input type="range" id="convertQuality" min="1" max="100" value="85">
+                        <span id="qualityValue">85</span>
+                    </div>
+                </div>
+                <div class="settings-field settings-full" id="gpuToggleContainer" style="display:none;">
+                    <label class="toggle-label">
+                        <input type="radio" name="convertMode" value="gpu" id="modeGpu">
+                        <span>GPU (NVENC)</span>
+                    </label>
+                    <label class="toggle-label">
+                        <input type="radio" name="convertMode" value="cpu" id="modeCpu" checked>
+                        <span>CPU</span>
+                    </label>
+                    <span id="gpuStatus" class="gpu-status"></span>
+                </div>
+            </div>
+
+            <div class="actions" id="convertActions" style="display:none;">
+                <button id="convertBtn" class="btn btn-primary">Convert</button>
+            </div>
+
+            <div class="conversion-result" id="conversionResult" style="display:none;">
+                <div class="result-info">
+                    <span class="result-icon">✅</span>
+                    <div class="result-text">
+                        <strong id="resultFilename"></strong>
+                        <span id="resultDetails"></span>
+                    </div>
+                </div>
+                <a id="downloadLink" class="btn btn-primary" download>Download</a>
+                <button id="convertAnotherBtn" class="btn btn-secondary">Convert Another</button>
+            </div>
+
+            <div class="conversion-error" id="conversionError" style="display:none;">
+                <div class="error-icon">❌</div>
+                <p id="errorMessage"></p>
+                <button id="retryBtn" class="btn btn-primary">Try Again</button>
             </div>
         </section>
     </main>

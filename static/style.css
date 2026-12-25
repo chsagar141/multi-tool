@@ -639,30 +639,25 @@ main {
     border-color: var(--text-muted);
 }
 
-/* === Coming Soon === */
-.section-coming {
-    text-align: center;
-}
-
-.coming-card {
-    padding: 2.5rem 1.5rem;
-}
-
-.coming-icon {
-    display: inline-flex;
+/* === Dataset Export === */
+.export-row {
+    display: flex;
     align-items: center;
+    flex-wrap: wrap;
+    gap: 0.75rem;
+    margin-top: 1rem;
     justify-content: center;
-    width: 72px;
-    height: 72px;
-    border-radius: 50%;
-    background: var(--accent-soft);
-    font-size: 2rem;
-    margin-bottom: 1rem;
 }
 
-.coming-card p {
+.export-status {
+    font-size: 0.85rem;
     color: var(--text-secondary);
-    font-size: 1.05rem;
+    word-break: break-word;
+}
+
+.btn-secondary:disabled {
+    cursor: not-allowed;
+    opacity: 0.55;
 }
 
 /* === Footer === */
@@ -719,7 +714,229 @@ footer {
     transform: scale(0.95);
 }
 
-/* === Responsive === */
+/* === Conversion Panel === */
+.conversion-settings {
+    display: flex;
+    flex-direction: column;
+    gap: 0.85rem;
+    margin-top: 1rem;
+    padding: 0.85rem 1rem;
+    background: var(--bg-tertiary);
+    border: 1px solid var(--border-soft);
+    border-radius: var(--radius);
+}
+
+.conversion-settings .settings-row {
+    display: flex;
+    align-items: flex-end;
+    gap: 0.75rem;
+    flex-wrap: wrap;
+}
+
+.conversion-settings .settings-field {
+    display: flex;
+    flex-direction: column;
+    gap: 0.3rem;
+    flex: 1;
+    min-width: 160px;
+}
+
+.conversion-settings .settings-field.settings-narrow {
+    flex: 0 0 140px;
+    display: flex;
+    flex-direction: column;
+    gap: 0.3rem;
+}
+
+.conversion-settings .settings-field label {
+    font-size: 0.8rem;
+    font-weight: 600;
+    letter-spacing: 0.02em;
+    color: var(--text-secondary);
+}
+
+.conversion-settings select {
+    padding: 0.45rem 0.8rem;
+    border: 1px solid var(--border-color);
+    border-radius: 8px;
+    background: var(--bg-secondary);
+    color: var(--text-primary);
+    font-size: 0.9rem;
+    font-family: inherit;
+    cursor: pointer;
+    transition: border-color 0.2s ease, box-shadow 0.2s ease;
+}
+
+.conversion-settings select:hover {
+    border-color: var(--accent-color);
+}
+
+.conversion-settings select:focus {
+    outline: none;
+    border-color: var(--accent-color);
+    box-shadow: 0 0 0 3px var(--accent-ring);
+}
+
+/* Quality slider */
+.quality-slider-wrapper {
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+    width: 100%;
+}
+
+.quality-slider-wrapper input[type="range"] {
+    flex: 1;
+    accent-color: var(--accent-color);
+}
+
+.quality-slider-wrapper span {
+    font-size: 0.85rem;
+    font-weight: 600;
+    color: var(--text-primary);
+    min-width: 2.5rem;
+    text-align: right;
+}
+
+/* GPU Toggle */
+#gpuToggleContainer {
+    display: flex;
+    align-items: center;
+    gap: 1rem;
+    flex-wrap: wrap;
+    padding-top: 0.25rem;
+}
+
+.toggle-label {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.4rem;
+    padding: 0.5rem 1rem;
+    border: 2px solid var(--border-color);
+    border-radius: var(--radius-pill);
+    cursor: pointer;
+    font-size: 0.85rem;
+    font-weight: 500;
+    color: var(--text-secondary);
+    transition: all 0.2s ease;
+    background: var(--bg-secondary);
+}
+
+.toggle-label:hover {
+    border-color: var(--accent-color);
+    color: var(--text-primary);
+}
+
+.toggle-label input[type="radio"] {
+    accent-color: var(--accent-color);
+    width: 16px;
+    height: 16px;
+}
+
+.toggle-label input[type="radio"]:checked + span {
+    color: var(--accent-color);
+}
+
+.toggle-label:has(input[type="radio"]:checked) {
+    border-color: var(--accent-color);
+    background: var(--accent-soft);
+    color: var(--accent-color);
+}
+
+.toggle-label input[type="radio"]:disabled + span {
+    opacity: 0.5;
+    cursor: not-allowed;
+}
+
+.toggle-label:has(input[type="radio"]:disabled) {
+    opacity: 0.6;
+    cursor: not-allowed;
+}
+
+.gpu-status {
+    font-size: 0.8rem;
+    font-weight: 500;
+    margin-left: auto;
+}
+
+.gpu-status.available {
+    color: var(--success-color);
+}
+
+.gpu-status.unavailable {
+    color: var(--text-muted);
+}
+
+/* Conversion Result */
+.conversion-result {
+    display: flex;
+    align-items: center;
+    gap: 1rem;
+    flex-wrap: wrap;
+    margin-top: 1rem;
+    padding: 1rem;
+    background: var(--bg-tertiary);
+    border: 1px solid var(--border-soft);
+    border-radius: var(--radius);
+}
+
+.result-info {
+    display: flex;
+    align-items: center;
+    gap: 0.75rem;
+    flex: 1;
+    min-width: 200px;
+}
+
+.result-icon {
+    font-size: 1.5rem;
+}
+
+.result-text {
+    display: flex;
+    flex-direction: column;
+    gap: 0.15rem;
+}
+
+.result-text strong {
+    font-size: 0.9rem;
+    color: var(--text-primary);
+    word-break: break-all;
+}
+
+.result-text span {
+    font-size: 0.8rem;
+    color: var(--text-secondary);
+}
+
+/* Conversion Error */
+.conversion-error {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 0.75rem;
+    margin-top: 1rem;
+    padding: 1.5rem;
+    background: var(--bg-tertiary);
+    border: 1px solid var(--error-color);
+    border-radius: var(--radius);
+    text-align: center;
+}
+
+.error-icon {
+    font-size: 2rem;
+}
+
+.conversion-error p {
+    color: var(--error-color);
+    font-weight: 500;
+}
+
+.conversion-error .btn {
+    margin-top: 0.5rem;
+}
+
+/* Responsive === */
 @media (max-width: 600px) {
     main {
         padding: 1rem 0.5rem;
