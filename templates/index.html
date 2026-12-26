@@ -25,6 +25,7 @@
         <nav class="tab-nav">
             <button class="tab-btn active" data-tab="dataset-captioning">Dataset Captioning</button>
             <button class="tab-btn" data-tab="file-conversion">File Conversion</button>
+            <button class="tab-btn" data-tab="macros">Macros</button>
         </nav>
 
         <!-- Tab Panel: Dataset Captioning -->
@@ -162,6 +163,54 @@
                 <div class="error-icon">❌</div>
                 <p id="errorMessage"></p>
                 <button id="retryBtn" class="btn btn-primary">Try Again</button>
+            </div>
+        </section>
+
+        <!-- Tab Panel: Macros -->
+        <section id="macros" class="tab-panel section">
+            <h2>Macros</h2>
+            <p class="section-desc">Save reusable messages and prompts. Search by title or tag, then copy what you need.</p>
+
+            <div class="macros-toolbar">
+                <input type="text" id="macroSearch" class="macro-search" placeholder="Search title, tags, or content…">
+                <button id="newMacroBtn" class="btn btn-primary">+ New Macro</button>
+            </div>
+
+            <div class="macro-tag-filters" id="macroTagFilters"></div>
+
+            <div class="macro-form" id="macroForm" style="display:none;">
+                <h3 id="macroFormTitle">New Macro</h3>
+                <div class="settings-row">
+                    <div class="settings-field">
+                        <label for="macroTitle">Title:</label>
+                        <input type="text" id="macroTitle" maxlength="200" placeholder="e.g. Detailed LoRA caption prompt">
+                    </div>
+                    <div class="settings-field">
+                        <label for="macroTagsInput">Tags (comma-separated):</label>
+                        <input type="text" id="macroTagsInput" placeholder="e.g. prompts, lora, dataset">
+                    </div>
+                </div>
+                <div class="settings-field settings-full">
+                    <label for="macroContent">Content:</label>
+                    <textarea id="macroContent" rows="6" placeholder="The message to save…"></textarea>
+                </div>
+                <div class="macro-form-error" id="macroFormError" style="display:none;"></div>
+                <div class="macro-form-actions">
+                    <button id="macroSaveBtn" class="btn btn-primary">Save Macro</button>
+                    <button id="macroCancelBtn" class="btn btn-secondary">Cancel</button>
+                </div>
+            </div>
+
+            <div class="macro-list" id="macroList"></div>
+            <div class="macro-empty" id="macroEmpty" style="display:none;">
+                <p>No macros saved yet — click “+ New Macro” to create one.</p>
+            </div>
+
+            <div class="export-row">
+                <button id="macroExportBtn" class="btn btn-secondary">Export JSON</button>
+                <button id="macroImportBtn" class="btn btn-secondary">Import JSON</button>
+                <input type="file" id="macroImportInput" accept=".json,application/json" hidden>
+                <span id="macroIoStatus" class="export-status"></span>
             </div>
         </section>
     </main>

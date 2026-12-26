@@ -1,11 +1,15 @@
 import os
 import base64
 import io
+import json
 import logging
 import shutil
 import subprocess
 import tempfile
+import threading
+import uuid
 import zipfile
+from datetime import datetime, timezone
 from pathlib import Path
 
 import requests
@@ -41,6 +45,17 @@ SAVE_FOLDER = os.path.join(os.path.dirname(os.path.abspath(__file__)), "captione
 
 # Folder for converted files
 CONVERT_FOLDER = os.path.join(os.path.dirname(os.path.abspath(__file__)), "converted_files")
+
+# Macros store: a single JSON file holding saved messages (title, tags, content)
+MACROS_FILE = os.path.join(os.path.dirname(os.path.abspath(__file__)), "macros.json")
+MACROS_LOCK = threading.Lock()
+
+# Macro validation limits
+MAX_MACRO_TITLE = 200
+MAX_MACRO_CONTENT = 1024 * 1024      # 1 MiB per macro
+MAX_MACRO_IMPORT = 5 * 1024 * 1024   # 5 MiB import file
+MAX_TAG_LENGTH = 50
+MAX_TAGS = 30
 
 # Supported formats
 IMAGE_FORMATS = ["jpg", "jpeg", "png", "webp", "bmp", "tiff"]
@@ -636,6 +651,229 @@ def export_dataset():
     return send_file(buf, as_attachment=True,
                      download_name="captioned_dataset.zip",
                      mimetype="application/zip")
+
+
+# === Macros Helpers ===
+
+def _now_iso():
+    """Current UTC time as an ISO-8601 string."""
+    return datetime.now(timezone.utc).isoformat(timespec="seconds")
+
+
+def normalize_tags(tags):
+    """Clean a tag list: strip, lowercase, drop empties, dedupe (order kept)."""
+    if tags is None:
+        return []
+    if not isinstance(tags, list):
+        raise ValueError("tags must be a list of strings")
+    seen = set()
+    result = []
+    for tag in tags[:MAX_TAGS]:
+        if not isinstance(tag, str):
+            raise ValueError("tags must be a list of strings")
+        tag = tag.strip().lower()[:MAX_TAG_LENGTH]
+        if tag and tag not in seen:
+            seen.add(tag)
+            result.append(tag)
+    return result
+
+
+def validate_macro_payload(data):
+    """Validate a macro create/update payload.
+
+    Returns (fields, None) on success or (None, error_message) on failure.
+    """
+    if not isinstance(data, dict):
+        return None, "Request body must be a JSON object"
+    title = data.get("title")
+    if not isinstance(title, str) or not title.strip():
+        return None, "Title is required"
+    title = title.strip()
+    if len(title) > MAX_MACRO_TITLE:
+        return None, f"Title is too long (max {MAX_MACRO_TITLE} characters)"
+    content = data.get("content")
+    if not isinstance(content, str) or not content.strip():
+        return None, "Content is required"
+    if len(content) > MAX_MACRO_CONTENT:
+        return None, "Content is too large (max 1 MiB)"
+    try:
+        tags = normalize_tags(data.get("tags"))
+    except ValueError as e:
+        return None, str(e)
+    return {"title": title, "content": content, "tags": tags}, None
+
+
+def load_macros():
+    """Read the macros store from disk.
+
+    A missing file is an empty store. A corrupt file is moved aside (never
+    silently overwritten) and reported as an empty store.
+    """
+    if not os.path.exists(MACROS_FILE):
+        return []
+    try:
+        with open(MACROS_FILE, "r", encoding="utf-8") as f:
+            data = json.load(f)
+        if not isinstance(data, list):
+            raise ValueError("macros.json must contain a JSON array")
+        return [m for m in data if isinstance(m, dict)]
+    except (json.JSONDecodeError, ValueError, OSError) as e:
+        backup = f"{MACROS_FILE}.corrupt-{datetime.now().strftime('%Y%m%d-%H%M%S')}"
+        try:
+            os.replace(MACROS_FILE, backup)
+            logger.error("macros.json unreadable (%s); moved aside to %s", e, backup)
+        except OSError:
+            logger.error("macros.json unreadable (%s); could not move it aside", e)
+        return []
+
+
+def save_macros(macros):
+    """Atomically write the macros list to disk (temp file + replace)."""
+    tmp_path = MACROS_FILE + ".tmp"
+    with open(tmp_path, "w", encoding="utf-8") as f:
+        json.dump(macros, f, ensure_ascii=False, indent=2)
+    os.replace(tmp_path, MACROS_FILE)
+
+
+# === Macros API Routes ===
+
+@app.route("/api/macros", methods=["GET"])
+def list_macros():
+    """List all saved macros."""
+    with MACROS_LOCK:
+        macros = load_macros()
+    return jsonify({"macros": macros})
+
+
+@app.route("/api/macros", methods=["POST"])
+def create_macro():
+    """Create a new macro (JSON body: title, content, tags)."""
+    fields, error = validate_macro_payload(request.get_json(silent=True))
+    if error:
+        return jsonify({"error": error}), 400
+    macro = {
+        "id": uuid.uuid4().hex,
+        **fields,
+        "created_at": _now_iso(),
+        "updated_at": _now_iso(),
+    }
+    with MACROS_LOCK:
+        macros = load_macros()
+        macros.append(macro)
+        save_macros(macros)
+    logger.info("Macro created: %s", macro["title"])
+    return jsonify(macro), 201
+
+
+@app.route("/api/macros/<macro_id>", methods=["PUT"])
+def update_macro(macro_id):
+    """Update an existing macro."""
+    fields, error = validate_macro_payload(request.get_json(silent=True))
+    if error:
+        return jsonify({"error": error}), 400
+    with MACROS_LOCK:
+        macros = load_macros()
+        for macro in macros:
+            if macro.get("id") == macro_id:
+                macro.update(fields)
+                macro["updated_at"] = _now_iso()
+                save_macros(macros)
+                logger.info("Macro updated: %s", macro["title"])
+                return jsonify(macro)
+    return jsonify({"error": "Macro not found"}), 404
+
+
+@app.route("/api/macros/<macro_id>", methods=["DELETE"])
+def delete_macro(macro_id):
+    """Delete a macro."""
+    with MACROS_LOCK:
+        macros = load_macros()
+        remaining = [m for m in macros if m.get("id") != macro_id]
+        if len(remaining) == len(macros):
+            return jsonify({"error": "Macro not found"}), 404
+        save_macros(remaining)
+    logger.info("Macro deleted: %s", macro_id)
+    return jsonify({"deleted": macro_id})
+
+
+@app.route("/api/macros/export", methods=["GET"])
+def export_macros():
+    """Download the macros store as a JSON file."""
+    with MACROS_LOCK:
+        macros = load_macros()
+    payload = json.dumps(macros, ensure_ascii=False, indent=2)
+    buf = io.BytesIO(payload.encode("utf-8"))
+    logger.info("Exported %d macros", len(macros))
+    return send_file(buf, as_attachment=True,
+                     download_name="macros.json",
+                     mimetype="application/json")
+
+
+@app.route("/api/macros/import", methods=["POST"])
+def import_macros():
+    """Import macros from an uploaded JSON file (merged into the store).
+
+    Entries whose id already exists overwrite that macro; all other valid
+    entries are appended. Invalid entries are skipped and counted. A raw
+    JSON array (or {"macros": [...]} wrapper) body is also accepted.
+    """
+    file = request.files.get("file")
+    if file is None or file.filename == "":
+        data = request.get_json(silent=True)
+        if data is None:
+            return jsonify({"error": "No JSON file uploaded"}), 400
+    else:
+        raw = file.read()
+        if len(raw) > MAX_MACRO_IMPORT:
+            limit_mib = MAX_MACRO_IMPORT // (1024 * 1024)
+            return jsonify({"error": f"Import file too large (max {limit_mib} MiB)"}), 413
+        try:
+            data = json.loads(raw.decode("utf-8"))
+        except (UnicodeDecodeError, json.JSONDecodeError) as e:
+            return jsonify({"error": f"Invalid JSON file: {e}"}), 400
+
+    if isinstance(data, dict) and isinstance(data.get("macros"), list):
+        data = data["macros"]  # accept {"macros": [...]} wrappers
+    if not isinstance(data, list):
+        return jsonify({"error": "Expected a JSON array of macros"}), 400
+
+    imported = 0
+    merged = 0
+    skipped = 0
+    with MACROS_LOCK:
+        macros = load_macros()
+        by_id = {m.get("id"): m for m in macros}
+        for entry in data:
+            if not isinstance(entry, dict):
+                skipped += 1
+                continue
+            fields, _error = validate_macro_payload(entry)
+            if fields is None:
+                skipped += 1
+                continue
+            entry_id = entry.get("id")
+            if not isinstance(entry_id, str) or not entry_id:
+                entry_id = uuid.uuid4().hex
+            if entry_id in by_id:
+                by_id[entry_id].update(fields)
+                by_id[entry_id]["updated_at"] = _now_iso()
+                merged += 1
+            else:
+                created_at = entry.get("created_at")
+                if not isinstance(created_at, str) or not created_at:
+                    created_at = _now_iso()
+                by_id[entry_id] = {
+                    "id": entry_id,
+                    **fields,
+                    "created_at": created_at,
+                    "updated_at": _now_iso(),
+                }
+                imported += 1
+        save_macros(list(by_id.values()))
+
+    logger.info("Macros imported: %d added, %d merged, %d skipped",
+                imported, merged, skipped)
+    return jsonify({"imported": imported, "merged": merged, "skipped": skipped})
 
 
 if __name__ == "__main__":

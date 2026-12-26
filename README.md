@@ -23,6 +23,15 @@ and converting media files.
   - Optional NVIDIA NVENC GPU encoding with automatic CPU fallback.
   - WebM output uses VP9 (or AV1) video with Opus/Vorbis audio.
 
+### Macros
+- Save reusable messages (title, comma-separated tags, content) to
+  `macros.json` on the server.
+- Search by title, tag, or content; one-click tag filter chips.
+- Copy any macro's content straight to the clipboard (with a fallback that
+  also works when the app is opened over plain HTTP from another device).
+- Edit/delete saved macros, plus **Export JSON** / **Import JSON** buttons
+  (import merges — matching ids are updated, new ones are added).
+
 ## Requirements
 
 - Python 3.10+
@@ -56,6 +65,8 @@ Then open <http://127.0.0.1:5000>.
   it local.
 - Output accumulates in `captioned_dataset/` and `converted_files/`; clean them
   out occasionally.
+- Saved macros live in `macros.json` next to `app.py` (gitignored). Use the
+  Export/Import buttons to move them between machines.
 
 ## API
 
@@ -67,3 +78,9 @@ Then open <http://127.0.0.1:5000>.
 | POST   | `/api/convert`                     | Convert an uploaded file (multipart: `file`, `target_format`, `quality`, `use_gpu`) |
 | GET    | `/api/convert/download/<filename>` | Download a converted file                                               |
 | GET    | `/api/dataset/export`              | Download `captioned_dataset/` as a ZIP                                 |
+| GET    | `/api/macros`                      | List all saved macros                                                   |
+| POST   | `/api/macros`                      | Create a macro (JSON: `title`, `content`, `tags`)                       |
+| PUT    | `/api/macros/<id>`                 | Update a macro                                                          |
+| DELETE | `/api/macros/<id>`                 | Delete a macro                                                          |
+| GET    | `/api/macros/export`               | Download the macro store as `macros.json`                               |
+| POST   | `/api/macros/import`               | Import macros from an uploaded JSON file (merged)                       |

@@ -10,6 +10,11 @@ converted_files/
 # Environment
 .env
 
+# Macros store (user data)
+macros.json
+macros.json.tmp
+macros.json.corrupt-*
+
 # Editors / OS
 .vscode/
 .idea/

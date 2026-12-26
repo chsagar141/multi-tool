@@ -524,4 +524,345 @@ document.addEventListener("DOMContentLoaded", () => {
     // Convert another
     convertAnotherBtn.addEventListener("click", resetConversionUI);
     retryBtn.addEventListener("click", resetConversionUI);
+
+    // --- Macros ---
+    const macroSearch = document.getElementById("macroSearch");
+    const macroTagFilters = document.getElementById("macroTagFilters");
+    const newMacroBtn = document.getElementById("newMacroBtn");
+    const macroForm = document.getElementById("macroForm");
+    const macroFormTitle = document.getElementById("macroFormTitle");
+    const macroTitleInput = document.getElementById("macroTitle");
+    const macroTagsInput = document.getElementById("macroTagsInput");
+    const macroContentInput = document.getElementById("macroContent");
+    const macroFormError = document.getElementById("macroFormError");
+    const macroSaveBtn = document.getElementById("macroSaveBtn");
+    const macroCancelBtn = document.getElementById("macroCancelBtn");
+    const macroList = document.getElementById("macroList");
+    const macroEmpty = document.getElementById("macroEmpty");
+    const macroExportBtn = document.getElementById("macroExportBtn");
+    const macroImportBtn = document.getElementById("macroImportBtn");
+    const macroImportInput = document.getElementById("macroImportInput");
+    const macroIoStatus = document.getElementById("macroIoStatus");
+
+    let macros = [];                    // all macros from the server
+    const activeTagFilters = new Set();  // currently selected tag filter chips
+    let editingMacroId = null;           // null = creating a new macro
+
+    async function loadMacros() {
+        try {
+            const response = await fetch("/api/macros");
+            const data = await response.json();
+            if (!response.ok) throw new Error(data.error || `HTTP ${response.status}`);
+            macros = data.macros || [];
+            renderTagFilters();
+            renderMacros();
+        } catch (err) {
+            console.error("[Macros] Failed to load:", err);
+        }
+    }
+
+    function parseTags(value) {
+        const tags = [];
+        const seen = new Set();
+        for (const raw of value.split(",")) {
+            const tag = raw.trim().toLowerCase();
+            if (tag && !seen.has(tag)) {
+                seen.add(tag);
+                tags.push(tag);
+            }
+        }
+        return tags;
+    }
+
+    // Copy with a fallback: navigator.clipboard only works in secure
+    // contexts (https/localhost), but this app may be reached over plain
+    // http from the LAN — use a hidden textarea there instead.
+    async function copyText(text) {
+        try {
+            if (navigator.clipboard && window.isSecureContext) {
+                await navigator.clipboard.writeText(text);
+                return true;
+            }
+        } catch (err) {
+            console.warn("[Macros] Clipboard API failed, using fallback:", err);
+        }
+        try {
+            const ta = document.createElement("textarea");
+            ta.value = text;
+            ta.style.position = "fixed";
+            ta.style.opacity = "0";
+            document.body.appendChild(ta);
+            ta.focus();
+            ta.select();
+            const ok = document.execCommand("copy");
+            ta.remove();
+            return ok;
+        } catch (err) {
+            console.error("[Macros] Copy fallback failed:", err);
+            return false;
+        }
+    }
+
+    // === Macros UI ===
+
+    function renderTagFilters() {
+        const allTags = new Set();
+        macros.forEach(m => (m.tags || []).forEach(t => allTags.add(t)));
+        // Drop selections that no longer exist
+        for (const tag of [...activeTagFilters]) {
+            if (!allTags.has(tag)) activeTagFilters.delete(tag);
+        }
+
+        macroTagFilters.innerHTML = "";
+        [...allTags].sort().forEach(tag => {
+            const chip = document.createElement("button");
+            chip.type = "button";
+            chip.className = "macro-chip" + (activeTagFilters.has(tag) ? " active" : "");
+            chip.textContent = tag;
+            chip.title = "Filter by this tag";
+            chip.addEventListener("click", () => {
+                if (activeTagFilters.has(tag)) activeTagFilters.delete(tag);
+                else activeTagFilters.add(tag);
+                renderTagFilters();
+                renderMacros();
+            });
+            macroTagFilters.appendChild(chip);
+        });
+        macroTagFilters.style.display = allTags.size ? "flex" : "none";
+    }
+
+    function macroMatches(m) {
+        const query = macroSearch.value.trim().toLowerCase();
+        if (query) {
+            const haystack = `${m.title || ""} ${m.content || ""} ${(m.tags || []).join(" ")}`.toLowerCase();
+            if (!haystack.includes(query)) return false;
+        }
+        if (activeTagFilters.size > 0) {
+            const tags = m.tags || [];
+            const hit = [...activeTagFilters].some(t => tags.includes(t));
+            if (!hit) return false;
+        }
+        return true;
+    }
+
+    function renderMacros() {
+        macroList.innerHTML = "";
+        const visible = macros
+            .filter(macroMatches)
+            .sort((a, b) => String(b.updated_at || "").localeCompare(String(a.updated_at || "")));
+
+        const emptyMsg = macroEmpty.querySelector("p");
+        if (macros.length === 0) {
+            emptyMsg.textContent = "No macros saved yet — click “+ New Macro” to create one.";
+        } else if (visible.length === 0) {
+            emptyMsg.textContent = "No macros match your search.";
+        }
+        macroEmpty.style.display = visible.length === 0 ? "block" : "none";
+
+        visible.forEach(m => macroList.appendChild(createMacroCard(m)));
+    }
+
+    function createMacroCard(m) {
+        const card = document.createElement("div");
+        card.className = "macro-card";
+
+        const head = document.createElement("div");
+        head.className = "macro-card-head";
+        const title = document.createElement("h3");
+        title.className = "macro-card-title";
+        title.textContent = m.title;
+        const date = document.createElement("span");
+        date.className = "macro-card-date";
+        if (m.updated_at) {
+            date.textContent = new Date(m.updated_at).toLocaleString();
+            if (m.created_at) date.title = `Created: ${m.created_at}`;
+        }
+        head.appendChild(title);
+        head.appendChild(date);
+
+        const content = document.createElement("div");
+        content.className = "macro-card-content";
+        content.textContent = m.content;
+
+        const actions = document.createElement("div");
+        actions.className = "macro-card-actions";
+
+        const copyBtn = document.createElement("button");
+        copyBtn.className = "btn btn-secondary macro-copy-btn";
+        copyBtn.textContent = "Copy";
+        copyBtn.addEventListener("click", async () => {
+            const ok = await copyText(m.content);
+            copyBtn.textContent = ok ? "✓ Copied" : "✗ Failed";
+            copyBtn.classList.add(ok ? "copied" : "failed");
+            setTimeout(() => {
+                copyBtn.textContent = "Copy";
+                copyBtn.classList.remove("copied", "failed");
+            }, 1500);
+        });
+
+        const editBtn = document.createElement("button");
+        editBtn.className = "btn btn-secondary";
+        editBtn.textContent = "Edit";
+        editBtn.addEventListener("click", () => openMacroForm(m));
+
+        const deleteBtn = document.createElement("button");
+        deleteBtn.className = "btn btn-danger";
+        deleteBtn.textContent = "Delete";
+        deleteBtn.addEventListener("click", async () => {
+            if (!confirm(`Delete macro "${m.title}"?`)) return;
+            try {
+                const response = await fetch(`/api/macros/${m.id}`, { method: "DELETE" });
+                const data = await response.json();
+                if (!response.ok) throw new Error(data.error || `HTTP ${response.status}`);
+                loadMacros();
+            } catch (err) {
+                console.error("[Macros] Delete failed:", err);
+                alert(`Delete failed: ${err.message}`);
+            }
+        });
+
+        actions.appendChild(copyBtn);
+        actions.appendChild(editBtn);
+        actions.appendChild(deleteBtn);
+
+        card.appendChild(head);
+        card.appendChild(content);
+        if ((m.tags || []).length > 0) {
+            const tagRow = document.createElement("div");
+            tagRow.className = "macro-card-tags";
+            (m.tags || []).forEach(tag => {
+                const chip = document.createElement("button");
+                chip.type = "button";
+                chip.className = "macro-chip" + (activeTagFilters.has(tag) ? " active" : "");
+                chip.textContent = tag;
+                chip.title = "Filter by this tag";
+                chip.addEventListener("click", () => {
+                    if (activeTagFilters.has(tag)) activeTagFilters.delete(tag);
+                    else activeTagFilters.add(tag);
+                    renderTagFilters();
+                    renderMacros();
+                });
+                tagRow.appendChild(chip);
+            });
+            card.appendChild(tagRow);
+        }
+        card.appendChild(actions);
+
+        return card;
+    }
+
+    // === Macros form & data transfer ===
+
+    function openMacroForm(macro) {
+        editingMacroId = macro ? macro.id : null;
+        macroTitleInput.value = macro ? macro.title : "";
+        macroTagsInput.value = macro ? (macro.tags || []).join(", ") : "";
+        macroContentInput.value = macro ? macro.content : "";
+        macroFormError.style.display = "none";
+        macroFormError.textContent = "";
+        macroFormTitle.textContent = macro ? "Edit Macro" : "New Macro";
+        macroSaveBtn.textContent = macro ? "Update Macro" : "Save Macro";
+        macroForm.style.display = "block";
+        macroTitleInput.focus();
+        macroForm.scrollIntoView({ behavior: "smooth", block: "nearest" });
+    }
+
+    function closeMacroForm() {
+        macroForm.style.display = "none";
+        editingMacroId = null;
+    }
+
+    newMacroBtn.addEventListener("click", () => openMacroForm(null));
+    macroCancelBtn.addEventListener("click", closeMacroForm);
+
+    macroSaveBtn.addEventListener("click", async () => {
+        const title = macroTitleInput.value.trim();
+        const content = macroContentInput.value;
+        if (!title || !content.trim()) {
+            macroFormError.textContent = "Title and content are both required.";
+            macroFormError.style.display = "block";
+            return;
+        }
+        macroSaveBtn.disabled = true;
+        macroFormError.style.display = "none";
+        try {
+            const body = JSON.stringify({ title, content, tags: parseTags(macroTagsInput.value) });
+            const url = editingMacroId ? `/api/macros/${editingMacroId}` : "/api/macros";
+            const response = await fetch(url, {
+                method: editingMacroId ? "PUT" : "POST",
+                headers: { "Content-Type": "application/json" },
+                body
+            });
+            const data = await response.json();
+            if (!response.ok) throw new Error(data.error || `HTTP ${response.status}`);
+            closeMacroForm();
+            loadMacros();
+        } catch (err) {
+            console.error("[Macros] Save failed:", err);
+            macroFormError.textContent = `Save failed: ${err.message}`;
+            macroFormError.style.display = "block";
+        } finally {
+            macroSaveBtn.disabled = false;
+        }
+    });
+
+    let searchDebounce = null;
+    macroSearch.addEventListener("input", () => {
+        clearTimeout(searchDebounce);
+        searchDebounce = setTimeout(renderMacros, 120);
+    });
+
+    // Export JSON
+    macroExportBtn.addEventListener("click", async () => {
+        macroExportBtn.disabled = true;
+        macroIoStatus.textContent = "Preparing JSON…";
+        try {
+            const response = await fetch("/api/macros/export");
+            if (!response.ok) throw new Error(`HTTP ${response.status}`);
+            const blob = await response.blob();
+            const url = URL.createObjectURL(blob);
+            const a = document.createElement("a");
+            a.href = url;
+            a.download = "macros.json";
+            document.body.appendChild(a);
+            a.click();
+            a.remove();
+            URL.revokeObjectURL(url);
+            macroIoStatus.textContent = "Downloaded macros.json";
+        } catch (err) {
+            console.error("[Macros] Export failed:", err);
+            macroIoStatus.textContent = `Export failed: ${err.message}`;
+        } finally {
+            macroExportBtn.disabled = false;
+        }
+    });
+
+    // Import JSON
+    macroImportBtn.addEventListener("click", () => macroImportInput.click());
+
+    macroImportInput.addEventListener("change", async () => {
+        const file = macroImportInput.files[0];
+        macroImportInput.value = "";  // allow re-selecting the same file
+        if (!file) return;
+        macroImportBtn.disabled = true;
+        macroIoStatus.textContent = `Importing ${file.name}…`;
+        try {
+            const formData = new FormData();
+            formData.append("file", file);
+            const response = await fetch("/api/macros/import", { method: "POST", body: formData });
+            const data = await response.json();
+            if (!response.ok) throw new Error(data.error || `HTTP ${response.status}`);
+            macroIoStatus.textContent =
+                `Imported ${data.imported} macro(s), merged ${data.merged}` +
+                (data.skipped ? `, skipped ${data.skipped}` : "");
+            loadMacros();
+        } catch (err) {
+            console.error("[Macros] Import failed:", err);
+            macroIoStatus.textContent = `Import failed: ${err.message}`;
+        } finally {
+            macroImportBtn.disabled = false;
+        }
+    });
+
+    loadMacros();
 });
